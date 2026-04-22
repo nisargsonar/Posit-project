@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyData Agent Skill Demo — Great Tables</title>
+  <meta name="description" content="Compare LLM code generation with and without a skill definition — powered by Groq and Posit design. Uses great_tables built-in datasets." />
+  <!-- Load your Groq API key from config.js (never commit that file) -->
+  <script src="config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --posit-blue:       #447099;
+      --posit-blue-light: #75AADB;
+      --posit-blue-hover: #365a7a;
+      --bg:               #F5F5F5;
+      --card:             #FFFFFF;
+      --text:             #1A1A1A;
+      --text-muted:       #555;
+      --red-accent:       #C0392B;
+      --red-bg:           #fdf3f2;
+      --red-border:       #e8b4b0;
+      --green-accent:     #2E7D32;
+      --green-bg:         #f2fdf3;
+      --green-border:     #a8d5aa;
+      --border:           #e0e0e0;
+      --radius:           10px;
+      --shadow:           0 2px 12px rgba(0,0,0,0.08);
+      --shadow-lg:        0 6px 30px rgba(0,0,0,0.12);
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── TOP BAR ── */
+    header {
+      background: var(--posit-blue);
+      padding: 0 28px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-title {
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 700;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-title svg {
+      width: 28px; height: 28px; flex-shrink: 0;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: auto;
+      flex-wrap: wrap;
+    }
+
+    .key-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+    .key-status.ok    { background: rgba(46,125,50,0.35);  color: #a5d6a7; }
+    .key-status.warn  { background: rgba(192,57,43,0.35);  color: #ef9a9a; }
+
+    .upload-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 6px;
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s, border-color 0.2s;
+      font-family: inherit;
+    }
+    .upload-btn:hover { background: rgba(255,255,255,0.25); border-color: rgba(255,255,255,0.55); }
+
+    .file-info {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: rgba(255,255,255,0.9);
+      font-size: 0.75rem;
+    }
+
+    .skill-badge {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      background: #2E7D32;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 20px;
+      animation: fadeIn 0.3s ease;
+    }
+    .skill-badge.visible { display: flex; }
+
+    #fileInput { display: none; }
+
+    /* ── DATASETS PILL BAR ── */
+    .dataset-bar {
+      background: rgba(255,255,255,0.1);
+      border-left: 1px solid rgba(255,255,255,0.2);
+      padding: 4px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.72rem;
+      color: rgba(255,255,255,0.75);
+      white-space: nowrap;
+    }
+    .dataset-pill {
+      background: rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 20px;
+      padding: 2px 9px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #fff;
+      letter-spacing: 0.03em;
+    }
+
+    /* ── MAIN CONTENT ── */
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 28px 24px;
+    }
+
+    /* ── TASK CONTROL BAR ── */
+    .control-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 24px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+
+    .control-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .control-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+
+    #taskInput {
+      flex: 1;
+      min-width: 220px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-size: 0.88rem;
+      padding: 9px 12px;
+      outline: none;
+      font-family: inherit;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    #taskInput:focus {
+      border-color: var(--posit-blue);
+      box-shadow: 0 0 0 3px rgba(68,112,153,0.12);
+    }
+    #taskInput::placeholder { color: #aaa; }
+
+    #modelSelect {
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-size: 0.82rem;
+      padding: 9px 10px;
+      outline: none;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.2s;
+      min-width: 190px;
+    }
+    #modelSelect:focus { border-color: var(--posit-blue); }
+
+    .task-hint {
+      font-size: 0.76rem;
+      color: #999;
+      padding: 0 2px;
+      line-height: 1.5;
+    }
+    .task-hint span {
+      color: var(--posit-blue);
+      font-weight: 500;
+      cursor: pointer;
+      border-radius: 3px;
+      padding: 0 2px;
+      transition: background 0.15s;
+    }
+    .task-hint span:hover { background: #EEF4FB; }
+
+    #generateBtn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--posit-blue);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 9px 22px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+      font-family: inherit;
+      box-shadow: 0 2px 8px rgba(68,112,153,0.3);
+    }
+    #generateBtn:hover:not(:disabled) {
+      background: var(--posit-blue-hover);
+      box-shadow: 0 4px 14px rgba(68,112,153,0.4);
+      transform: translateY(-1px);
+    }
+    #generateBtn:active:not(:disabled) { transform: translateY(0); }
+    #generateBtn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+    /* ── SPINNER ── */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2.5px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── TWO-COLUMN GRID ── */
+    .columns-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .columns-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── OUTPUT CARD ── */
+    .output-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 380px;
+      transition: box-shadow 0.2s;
+    }
+    .output-card:hover { box-shadow: var(--shadow-lg); }
+
+    .card-header {
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .card-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-header h2 {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #fff;
+      margin: 0;
+    }
+
+    .card-header-without { background: var(--red-accent); }
+    .card-header-with    { background: var(--green-accent); }
+
+    .header-icon {
+      font-size: 1.1rem;
+    }
+
+    .mistake-badge, .fix-badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 20px;
+      white-space: nowrap;
+    }
+    .mistake-badge { background: rgba(255,255,255,0.2); color: #fff; }
+    .fix-badge     { background: rgba(255,255,255,0.2); color: #fff; }
+
+    .card-body {
+      padding: 16px 18px;
+      flex: 1;
+      overflow: auto;
+    }
+
+    /* ── STATES ── */
+    .state-idle {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      min-height: 220px;
+      gap: 10px;
+      color: #bbb;
+    }
+    .state-idle svg { width: 40px; height: 40px; opacity: 0.35; }
+    .state-idle p { font-size: 0.82rem; text-align: center; }
+
+    .state-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      min-height: 220px;
+      gap: 14px;
+    }
+
+    .loading-spinner-lg {
+      width: 36px; height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--posit-blue);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    .loading-spinner-lg.red   { border-top-color: var(--red-accent); }
+    .loading-spinner-lg.green { border-top-color: var(--green-accent); }
+
+    .state-loading p { font-size: 0.82rem; color: var(--text-muted); }
+
+    .state-error {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 4px 0;
+    }
+    .error-banner {
+      background: #fdf3f2;
+      border: 1px solid #e8b4b0;
+      border-radius: 7px;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+      color: var(--red-accent);
+      width: 100%;
+      line-height: 1.5;
+    }
+
+    .state-disabled {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      min-height: 220px;
+      gap: 12px;
+      background: #fafafa;
+    }
+    .state-disabled svg { width: 38px; height: 38px; opacity: 0.3; }
+    .state-disabled p { font-size: 0.82rem; color: #aaa; text-align: center; max-width: 220px; }
+
+    /* ── CODE OUTPUT ── */
+    .output-result { display: flex; flex-direction: column; gap: 10px; }
+
+    .label-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+      width: fit-content;
+    }
+    .label-tag-mistake { background: var(--red-bg); color: var(--red-accent); border: 1px solid var(--red-border); }
+    .label-tag-fix     { background: var(--green-bg); color: var(--green-accent); border: 1px solid var(--green-border); }
+
+    .code-block-wrap {
+      position: relative;
+    }
+
+    pre {
+      background: #1e1e2e;
+      color: #cdd6f4;
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 0.78rem;
+      line-height: 1.65;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'Cascadia Code', 'Fira Code', 'SF Mono', Consolas, monospace;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 5px;
+      color: rgba(255,255,255,0.7);
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      font-family: inherit;
+    }
+    .copy-btn:hover { background: rgba(255,255,255,0.22); }
+
+    .analysis-chip {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      padding: 8px 12px;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .analysis-chip strong { color: var(--text); }
+
+    /* ── SKILL VIEWER ── */
+    .skill-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-top: 24px;
+      overflow: hidden;
+    }
+
+    .skill-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      cursor: pointer;
+      background: var(--card);
+      border-bottom: 1px solid transparent;
+      transition: background 0.15s;
+      user-select: none;
+    }
+    .skill-panel-header:hover { background: #f9f9f9; }
+    .skill-panel-header.open { border-bottom-color: var(--border); }
+
+    .skill-panel-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--posit-blue);
+    }
+
+    .chevron {
+      transition: transform 0.25s ease;
+      color: var(--text-muted);
+    }
+    .chevron.open { transform: rotate(180deg); }
+
+    .skill-panel-body {
+      display: none;
+      padding: 20px;
+    }
+    .skill-panel-body.open { display: block; }
+
+    .skill-empty {
+      text-align: center;
+      color: #bbb;
+      font-size: 0.82rem;
+      padding: 24px 0;
+    }
+
+    .skill-meta {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .meta-pill {
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: #EEF4FB;
+      color: var(--posit-blue);
+      border: 1px solid var(--posit-blue-light);
+    }
+
+    .skill-content-pre {
+      background: #f8f9fa;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 0.78rem;
+      line-height: 1.7;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'Cascadia Code', 'Fira Code', 'SF Mono', Consolas, monospace;
+      color: var(--text);
+      max-height: 420px;
+      overflow-y: auto;
+    }
+
+    /* ── TOAST ── */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+      z-index: 999;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.25s, transform 0.25s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    .fade-in { animation: fadeIn 0.35s ease; }
+
+    /* ── SCROLLBAR ── */
+    pre::-webkit-scrollbar, .skill-content-pre::-webkit-scrollbar { height: 5px; width: 5px; }
+    pre::-webkit-scrollbar-track, .skill-content-pre::-webkit-scrollbar-track { background: transparent; }
+    pre::-webkit-scrollbar-thumb, .skill-content-pre::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 10px; }
+    .skill-content-pre::-webkit-scrollbar-thumb { background: #ccc; }
+
+    /* ── RUN SECTION ── */
+    .run-section {
+      margin-top: 14px; padding-top: 14px;
+      border-top: 1px dashed var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .run-instructions {
+      background: #f8f9fa; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px;
+      font-size: 0.80rem; color: var(--text-muted); line-height: 1.6;
+    }
+    .run-instructions strong { color: var(--text); }
+    .run-copy-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: var(--posit-blue); color: #fff;
+      border: none; border-radius: 7px;
+      font-size: 0.80rem; font-weight: 600;
+      padding: 8px 16px; cursor: pointer;
+      font-family: inherit; width: fit-content;
+      transition: background 0.2s, transform 0.1s;
+      box-shadow: 0 2px 6px rgba(68,112,153,0.25);
+    }
+    .run-copy-btn:hover { background: var(--posit-blue-hover); transform: translateY(-1px); }
+    .run-copy-btn:active { transform: translateY(0); }
+    .run-footer {
+      font-size: 0.70rem; color: #999;
+      font-style: italic; padding: 2px 0;
+    }
+
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════
+     HEADER / TOP BAR
+══════════════════════════════════════════ -->
+<header>
+  <div class="header-title">
+    <!-- Posit-style hex icon -->
+    <svg viewBox="0 0 100 115" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <polygon points="50,5 95,28.5 95,86.5 50,110 5,86.5 5,28.5" fill="rgba(255,255,255,0.15)" stroke="rgba(255,255,255,0.5)" stroke-width="4"/>
+      <text x="50" y="72" text-anchor="middle" fill="white" font-size="44" font-weight="700" font-family="Inter,sans-serif">P</text>
+    </svg>
+    PyData Agent Skill Demo
+  </div>
+
+  <!-- Built-in dataset pills -->
+  <div class="dataset-bar">
+    <span style="opacity:0.7;">datasets:</span>
+    <span class="dataset-pill">sp500</span>
+    <span class="dataset-pill">gtcars</span>
+  </div>
+
+  <div class="header-controls">
+    <!-- API key status indicator (key lives in config.js) -->
+    <span class="key-status" id="keyStatus">⚙ checking key…</span>
+
+    <!-- Upload skill .Rmd -->
+    <input type="file" id="fileInput" accept=".Rmd,.rmd,.md,.txt" />
+    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      Upload .Rmd Skill
+    </button>
+    <div class="file-info">
+      <span id="fileName" style="font-size:0.75rem;color:rgba(255,255,255,0.8);"></span>
+      <span class="skill-badge" id="skillBadge">✓ Skill Loaded</span>
+    </div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════
+     MAIN
+══════════════════════════════════════════ -->
+<main>
+
+  <!-- TASK CONTROL BAR -->
+  <div class="control-bar">
+    <div class="control-bar-row">
+      <span class="control-label">Task</span>
+      <input
+        type="text"
+        id="taskInput"
+        placeholder="Ask anything about sp500 or gtcars… e.g. 'S&P 500 daily summary with sparklines'"
+        autocomplete="off"
+      />
+      <select id="modelSelect">
+        <option value="llama-3.3-70b-versatile">LLaMA 3.3 70B (Best)</option>
+        <option value="llama-3.1-8b-instant">LLaMA 3.1 8B (Fastest)</option>
+        <option value="mixtral-8x7b-32768">Mixtral 8x7B (Code)</option>
+        <option value="gemma2-9b-it">Gemma 2 9B (Google)</option>
+      </select>
+      <button id="generateBtn" onclick="generate()">
+        <span id="btnText">Generate</span>
+        <svg id="btnArrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        <span id="btnSpinner" class="spinner" style="display:none;"></span>
+      </button>
+    </div>
+    <div class="task-hint">
+      Try:
+      <span onclick="setTask('S&P 500 daily summary with sparklines')">S&P 500 daily summary with sparklines</span> &nbsp;·&nbsp;
+      <span onclick="setTask('Sports car price comparison by brand')">sports car price comparison</span> &nbsp;·&nbsp;
+      <span onclick="setTask('Stock market up and down days summary')">stock market up and down days</span>
+    </div>
+  </div>
+
+  <!-- TWO COLUMN OUTPUT -->
+  <div class="columns-grid">
+
+    <!-- WITHOUT SKILL -->
+    <div class="output-card" id="cardWithout">
+      <div class="card-header card-header-without">
+        <div class="card-header-left">
+          <span class="header-icon">❌</span>
+          <h2>Without Skill</h2>
+        </div>
+        <span class="mistake-badge" id="mistakeBadge" style="display:none;"></span>
+      </div>
+      <div class="card-body" id="bodyWithout">
+        <div class="state-idle" id="idleWithout">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <p>Enter a task and click <strong>Generate</strong> to see plain GT() output.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- WITH SKILL -->
+    <div class="output-card" id="cardWith">
+      <div class="card-header card-header-with">
+        <div class="card-header-left">
+          <span class="header-icon">✅</span>
+          <h2>With Skill</h2>
+        </div>
+        <span class="fix-badge" id="fixBadge" style="display:none;"></span>
+      </div>
+      <div class="card-body" id="bodyWith">
+        <div class="state-disabled" id="disabledWith">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/>
+          </svg>
+          <p>Upload a <strong>.Rmd</strong> skill file to enable skill-guided generation.</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SKILL DEFINITION VIEWER -->
+  <div class="skill-panel" id="skillPanel">
+    <div class="skill-panel-header" id="skillPanelHeader" onclick="toggleSkillPanel()">
+      <div class="skill-panel-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+        </svg>
+        Skill Definition Viewer
+      </div>
+      <svg class="chevron" id="chevronIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"/>
+      </svg>
+    </div>
+    <div class="skill-panel-body" id="skillPanelBody">
+      <div class="skill-empty" id="skillEmpty">No skill file uploaded yet. Upload a <code>.Rmd</code> file to see its parsed content here.</div>
+      <div id="skillContent" style="display:none;">
+        <div class="skill-meta" id="skillMeta"></div>
+        <pre class="skill-content-pre" id="skillContentPre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW TO RUN IN COLAB -->
+  <div class="skill-panel" id="colabPanel" style="margin-top:16px;">
+    <div class="skill-panel-header" id="colabPanelHeader" onclick="toggleColabPanel()">
+      <div class="skill-panel-title">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        How to run this in Google Colab
+      </div>
+      <svg class="chevron" id="colabChevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"/>
+      </svg>
+    </div>
+    <div class="skill-panel-body" id="colabPanelBody">
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:14px;">Run the generated Great Tables code in Google Colab in 3 steps — <strong>no file uploads needed</strong>, everything is self-contained:</p>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:0.82rem;">
+        <div style="display:flex;gap:10px;align-items:flex-start;"><span style="background:var(--posit-blue);color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:700;flex-shrink:0;">1</span><span>Open <a href="https://colab.google.com" target="_blank" style="color:var(--posit-blue);">colab.google.com</a> and create a new notebook.</span></div>
+        <div style="display:flex;gap:10px;align-items:flex-start;"><span style="background:var(--posit-blue);color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:700;flex-shrink:0;">2</span><span>Paste the generated code into a cell — the code already contains <code>!pip install great_tables</code> and loads data from <code>great_tables.data</code>.</span></div>
+        <div style="display:flex;gap:10px;align-items:flex-start;"><span style="background:var(--posit-blue);color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:700;flex-shrink:0;">3</span><span>Click <strong>Run</strong>. The table will render inline — no Excel files, no uploads, no setup.</span></div>
+      </div>
+
+      <!-- Quick setup reference -->
+      <div style="margin-top:16px;">
+        <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:8px;font-weight:600;">Quick reference — available datasets:</p>
+        <div style="position:relative;">
+          <pre class="skill-content-pre" style="max-height:160px;background:#1e1e2e;color:#cdd6f4;" id="colabRefCode">from great_tables.data import sp500, gtcars
+import pandas as pd
+
+# sp500 — 1,258 rows · daily S&P 500 prices
+# columns: date, open, high, low, close, volume, adj_close
+df_sp500 = sp500.copy()
+
+# gtcars — 47 rows · high-end automobiles
+# columns: mfr, model, year, trim, bdy_style, hp, hp_rpm,
+#          trq, trq_rpm, mpg_c, mpg_h, msrp
+df_gtcars = gtcars.copy()</pre>
+          <button class="copy-btn" style="top:8px;right:8px;" onclick="copyById('colabRefCode')">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Toast notification -->
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let skillContent  = null;
+let skillFileName = null;
+let isGenerating  = false;
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+(function init() {
+  const status = document.getElementById('keyStatus');
+  const key = (window.GROQ_API_KEY || '').trim();
+  if (key && key !== 'paste-your-groq-key-here') {
+    status.textContent = '🔑 API Key Ready';
+    status.className = 'key-status ok';
+  } else {
+    status.textContent = '⚠ Add key to config.js';
+    status.className = 'key-status warn';
+  }
+  document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+})();
+
+// ═══════════════════════════════════════════
+//  FILE UPLOAD (.Rmd skill)
+// ═══════════════════════════════════════════
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    skillContent  = ev.target.result;
+    skillFileName = file.name;
+
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('skillBadge').classList.add('visible');
+
+    // Update "With Skill" idle state
+    const disabled = document.getElementById('disabledWith');
+    disabled.innerHTML = `
+      <svg style="width:38px;height:38px;opacity:0.35;" viewBox="0 0 24 24" fill="none" stroke="#2E7D32" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
+      </svg>
+      <p style="color:#2E7D32;font-weight:600;">Skill loaded! Click <strong>Generate</strong> to compare.</p>
+    `;
+
+    // Populate skill viewer
+    document.getElementById('skillEmpty').style.display = 'none';
+    const byteSize = new Blob([skillContent]).size;
+    document.getElementById('skillMeta').innerHTML = `
+      <span class="meta-pill">📄 ${file.name}</span>
+      <span class="meta-pill">${(byteSize / 1024).toFixed(1)} KB</span>
+      <span class="meta-pill">${skillContent.split('\n').length} lines</span>
+      <span class="meta-pill">${skillContent.split(/\s+/).filter(Boolean).length} words</span>
+    `;
+    document.getElementById('skillContentPre').textContent = skillContent;
+    document.getElementById('skillContent').style.display = 'block';
+
+    showToast(`✓ Skill loaded: ${file.name}`);
+  };
+  reader.readAsText(file);
+}
+
+// ═══════════════════════════════════════════
+//  SKILL / COLAB PANEL TOGGLE
+// ═══════════════════════════════════════════
+function toggleSkillPanel() {
+  document.getElementById('skillPanelBody').classList.toggle('open');
+  document.getElementById('skillPanelHeader').classList.toggle('open');
+  document.getElementById('chevronIcon').classList.toggle('open');
+}
+
+function toggleColabPanel() {
+  document.getElementById('colabPanelBody').classList.toggle('open');
+  document.getElementById('colabPanelHeader').classList.toggle('open');
+  document.getElementById('colabChevron').classList.toggle('open');
+}
+
+// ═══════════════════════════════════════════
+//  GROQ API CALL
+// ═══════════════════════════════════════════
+async function callGroq(apiKey, model, systemPrompt, userMessage) {
+  const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user',   content: userMessage  }
+      ],
+      temperature: 0.3,
+      max_tokens: 1200
+    })
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || `HTTP ${resp.status}: ${resp.statusText}`);
+  }
+  const data = await resp.json();
+  return data.choices[0].message.content;
+}
+
+// ═══════════════════════════════════════════
+//  ANALYSIS — detect key differences
+// ═══════════════════════════════════════════
+function analyzeOutputs(task, withoutText, withText) {
+  let mistake = '';
+  let fix     = '';
+
+  if (!withoutText.includes('fmt_nanoplot') && withText.includes('fmt_nanoplot')) {
+    mistake = '⚠ Missing fmt_nanoplot() sparklines';
+    fix     = '✓ Added fmt_nanoplot() sparkline column';
+  }
+
+  if (!withoutText.includes('tab_style') && withText.includes('tab_style')) {
+    mistake = mistake || '⚠ No styled headers or conditional row colors';
+    fix     = fix     || '✓ Dark headers + conditional green/red row colors';
+  }
+
+  if (!withoutText.includes('cols_hide') && withText.includes('cols_hide')) {
+    mistake = mistake || '⚠ All raw columns exposed — no cleanup';
+    fix     = fix     || '✓ Hidden irrelevant columns with cols_hide()';
+  }
+
+  if (!withoutText.includes('md(') && withText.includes('md(')) {
+    mistake = mistake || '⚠ Plain string title — no markdown formatting';
+    fix     = fix     || '✓ Rich md() formatted title with bold/italic';
+  }
+
+  if (!withoutText.includes('tab_source_note') && withText.includes('tab_source_note')) {
+    mistake = mistake || '⚠ Missing source note attribution';
+    fix     = fix     || '✓ tab_source_note() added for attribution';
+  }
+
+  if (!mistake) {
+    mistake = '⚠ Basic GT() output — no nanoplots, style, or dark headers';
+    fix     = '✓ Skill-guided: nanoplots, dark headers, conditional colors';
+  }
+
+  return { mistake, fix };
+}
+
+// ═══════════════════════════════════════════
+//  EXTRACT CODE BLOCK
+// ═══════════════════════════════════════════
+function extractCode(text) {
+  const fenced = text.match(/```(?:python|py)?\n?([\s\S]*?)```/i);
+  if (fenced) return fenced[1].trim();
+  return text.trim();
+}
+
+// ═══════════════════════════════════════════
+//  RENDER HELPERS
+// ═══════════════════════════════════════════
+function renderResult(bodyId, labelClass, labelText, code, extraChip) {
+  const body = document.getElementById(bodyId);
+  const wrapper = document.createElement('div');
+  wrapper.className = 'output-result fade-in';
+  wrapper.innerHTML = `
+    <span class="label-tag ${labelClass}">${labelText}</span>
+    <div class="code-block-wrap">
+      <pre id="pre_${bodyId}">${escHtml(code)}</pre>
+      <button class="copy-btn" onclick="copyCode('pre_${bodyId}')">Copy</button>
+    </div>
+    ${extraChip ? `<div class="analysis-chip">${extraChip}</div>` : ''}
+  `;
+  body.innerHTML = '';
+  body.appendChild(wrapper);
+  addRunSection(bodyId, code);
+}
+
+function renderError(bodyId, message) {
+  document.getElementById(bodyId).innerHTML = `
+    <div class="state-error fade-in">
+      <div class="error-banner">⚠ ${escHtml(message)}</div>
+    </div>
+  `;
+}
+
+function renderLoading(bodyId, colorClass) {
+  document.getElementById(bodyId).innerHTML = `
+    <div class="state-loading">
+      <div class="loading-spinner-lg ${colorClass}"></div>
+      <p>Calling Groq API…</p>
+    </div>
+  `;
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ═══════════════════════════════════════════
+//  RUN SECTION (Colab hint below each panel)
+// ═══════════════════════════════════════════
+function addRunSection(panelId, code) {
+  const body = document.getElementById(panelId);
+  const uid  = `runcopy_${panelId}`;
+  const sec  = document.createElement('div');
+  sec.className = 'run-section';
+  sec.dataset.code = code;
+  sec.innerHTML = `
+    <div class="run-instructions">
+      <strong>▶ Paste into Google Colab and run — no setup needed, just <code>!pip install great_tables</code></strong>
+    </div>
+    <button class="run-copy-btn" id="${uid}" onclick="copyRunCode('${panelId}','${uid}')">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+      </svg>
+      Copy Code
+    </button>
+    <div class="run-footer">Uses great_tables built-in data — self-contained, no Excel files needed.</div>
+  `;
+  body.appendChild(sec);
+}
+
+function copyRunCode(panelId, btnId) {
+  const body = document.getElementById(panelId);
+  const sec  = body.querySelector('.run-section');
+  const code = sec ? sec.dataset.code : '';
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => {
+        btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Code`;
+      }, 2000);
+    }
+    showToast('Code copied to clipboard ✓');
+  });
+}
+
+// ═══════════════════════════════════════════
+//  COPY HELPERS
+// ═══════════════════════════════════════════
+function copyCode(preId) {
+  const text = document.getElementById(preId)?.textContent || '';
+  navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard ✓'));
+}
+
+function copyById(id) {
+  const text = document.getElementById(id)?.textContent || '';
+  navigator.clipboard.writeText(text).then(() => showToast('Copied ✓'));
+}
+
+// ═══════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+// ═══════════════════════════════════════════
+//  SET TASK FROM HINT
+// ═══════════════════════════════════════════
+function setTask(text) {
+  const input = document.getElementById('taskInput');
+  input.value = text;
+  input.focus();
+}
+
+// ═══════════════════════════════════════════
+//  DATASET CONTEXT (injected into every prompt)
+// ═══════════════════════════════════════════
+const DATASET_CONTEXT = `
+Available great_tables built-in datasets (import with: from great_tables.data import sp500, gtcars):
+
+── sp500 (1,258 rows) ───────────────────────────────
+Columns: date (str YYYY-MM-DD), open (float), high (float),
+         low (float), close (float), volume (int), adj_close (float)
+Sample rows:
+| date       | open    | high    | low     | close   | volume      | adj_close |
+|------------|---------|---------|---------|---------|-------------|-----------|
+| 2010-01-04 | 1116.56 | 1133.87 | 1116.56 | 1132.99 | 3,685,100   | 1132.99   |
+| 2010-01-05 | 1132.66 | 1136.63 | 1129.66 | 1136.52 | 2,507,600   | 1136.52   |
+| 2023-12-29 | 4746.75 | 4793.30 | 4733.05 | 4769.83 | 3,245,800   | 4769.83   |
+
+── gtcars (47 rows) ─────────────────────────────────
+Columns: mfr (str), model (str), year (int), trim (str),
+         bdy_style (str), hp (int), hp_rpm (int),
+         trq (int), trq_rpm (int), mpg_c (int), mpg_h (int), msrp (float)
+Sample rows:
+| mfr     | model      | year | hp  | trq | mpg_c | mpg_h | msrp      |
+|---------|------------|------|-----|-----|-------|-------|-----------|
+| Ford    | GT         | 2017 | 647 | 550 | 11    | 18    |  447000   |
+| Ferrari | 458 Speciale| 2015 | 597 | 398 | 13    | 17    |  291744   |
+| Lamborghini | Huracan| 2016 | 602 | 413 | 14    | 20    |  237250   |
+`;
+
+// ═══════════════════════════════════════════
+//  SYSTEM PROMPTS
+// ═══════════════════════════════════════════
+const SYSTEM_WITHOUT = `You are a Python data expert. Generate Great Tables code using great_tables built-in datasets (sp500 or gtcars from great_tables.data). Keep it simple — basic GT() with fmt_currency(), cols_label(), and tab_header() only. Start code with !pip install great_tables. End with tbl.show()`;
+
+function buildSystemWith(skill) {
+  return `You are a Python data expert. Generate Great Tables code using great_tables built-in datasets (sp500 or gtcars from great_tables.data). Start code with !pip install great_tables. End with tbl.show()
+
+Use this skill definition to guide your response — follow ALL instructions in it precisely:
+
+${skill}`;
+}
+
+// ═══════════════════════════════════════════
+//  GENERATE (main)
+// ═══════════════════════════════════════════
+async function generate() {
+  if (isGenerating) return;
+
+  const apiKey = (window.GROQ_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'paste-your-groq-key-here') {
+    showToast('⚠ Open config.js and paste your Groq API key');
+    return;
+  }
+
+  const task = document.getElementById('taskInput').value.trim();
+  if (!task) {
+    showToast('⚠ Please enter a task');
+    document.getElementById('taskInput').focus();
+    return;
+  }
+
+  const model       = document.getElementById('modelSelect').value;
+  const userMessage = `${task}\n\n${DATASET_CONTEXT}`;
+
+  // ── Button state ──
+  isGenerating = true;
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  document.getElementById('btnText').textContent = 'Generating…';
+  document.getElementById('btnArrow').style.display = 'none';
+  document.getElementById('btnSpinner').style.display = 'inline-block';
+
+  // ── Loading states ──
+  renderLoading('bodyWithout', 'red');
+  if (skillContent) renderLoading('bodyWith', 'green');
+  document.getElementById('mistakeBadge').style.display = 'none';
+  document.getElementById('fixBadge').style.display     = 'none';
+
+  try {
+    const promises = [callGroq(apiKey, model, SYSTEM_WITHOUT, userMessage)];
+    if (skillContent) promises.push(callGroq(apiKey, model, buildSystemWith(skillContent), userMessage));
+
+    const results = await Promise.allSettled(promises);
+    const withoutResult = results[0];
+    const withResult    = results[1];
+
+    const modelLabel = document.getElementById('modelSelect').selectedOptions[0].text;
+
+    // ── Without Skill ──
+    let withoutCode = '';
+    if (withoutResult.status === 'fulfilled') {
+      withoutCode = extractCode(withoutResult.value);
+      renderResult(
+        'bodyWithout',
+        'label-tag-mistake',
+        '⚠ Basic output — missing advanced formatting',
+        withoutCode,
+        `<strong>Model:</strong> ${modelLabel} &nbsp;·&nbsp; <strong>System:</strong> Basic GT() only`
+      );
+    } else {
+      renderError('bodyWithout', withoutResult.reason?.message || 'Unknown error');
+    }
+
+    // ── With Skill ──
+    let withCode = '';
+    if (skillContent) {
+      if (withResult && withResult.status === 'fulfilled') {
+        withCode = extractCode(withResult.value);
+        renderResult(
+          'bodyWith',
+          'label-tag-fix',
+          '✅ Skill-guided — publication ready output',
+          withCode,
+          `<strong>Model:</strong> ${modelLabel} &nbsp;·&nbsp; <strong>Skill:</strong> ${skillFileName}`
+        );
+      } else if (withResult) {
+        renderError('bodyWith', withResult.reason?.message || 'Unknown error');
+      }
+    }
+
+    // ── Analysis badges ──
+    if (withoutResult.status === 'fulfilled' && withCode) {
+      const { mistake, fix } = analyzeOutputs(task, withoutCode, withCode);
+      const mb = document.getElementById('mistakeBadge');
+      const fb = document.getElementById('fixBadge');
+      mb.textContent = mistake;
+      fb.textContent = fix;
+      mb.style.display = 'inline-flex';
+      fb.style.display = 'inline-flex';
+    }
+
+  } catch (err) {
+    renderError('bodyWithout', err.message);
+    if (skillContent) renderError('bodyWith', err.message);
+  } finally {
+    isGenerating = false;
+    btn.disabled = false;
+    document.getElementById('btnText').textContent = 'Generate';
+    document.getElementById('btnArrow').style.display = 'inline';
+    document.getElementById('btnSpinner').style.display = 'none';
+  }
+}
+
+// Enter key triggers generate
+document.getElementById('taskInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') generate();
+});
+</script>
+</body>
+</html>
